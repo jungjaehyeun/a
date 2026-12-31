@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>똥싸기 시뮬레이터 3000</title>
+<style>
+:root{--ink:#243044;--cream:#fff8e9;--green:#7fc8a9;--brown:#8b5a2b;--gold:#f4c95d}
+*{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif;color:var(--ink);background:linear-gradient(135deg,#c9f0df,#fff1c9);min-height:100vh;display:grid;place-items:center;padding:22px}
+main{width:min(960px,100%);background:#ffffffdf;border:3px solid #fff;border-radius:28px;box-shadow:0 18px 55px #38554a25;overflow:hidden}
+header{padding:24px 28px;background:linear-gradient(110deg,#7fc8a9,#b9e6bd);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:clamp(25px,4vw,38px)} .sub{opacity:.8;margin-top:5px}
+.pill{background:#ffffffaa;padding:9px 14px;border-radius:99px;font-weight:800}
+.layout{display:grid;grid-template-columns:1.15fr .85fr;gap:20px;padding:22px}
+.panel{background:var(--cream);border:2px solid #f1e6cb;border-radius:22px;padding:18px}
+.scene{min-height:390px;position:relative;display:grid;place-items:center;background:linear-gradient(#dff5ec 0 68%,#d7c6a5 68%);border-radius:17px;overflow:hidden}
+.window{position:absolute;top:24px;left:24px;width:100px;height:82px;border:8px solid #fff;background:linear-gradient(#9ed5f4 50%,#b5df9d 50%);border-radius:8px}
+.sun{position:absolute;right:37px;top:27px;font-size:34px}
+.toilet{position:relative;margin-top:90px;width:210px;height:170px;filter:drop-shadow(0 12px 5px #0002)}
+.tank{position:absolute;right:19px;top:0;width:75px;height:95px;background:#fff;border:7px solid #dce4e8;border-radius:13px 13px 7px 7px}
+.bowl{position:absolute;left:5px;top:54px;width:178px;height:92px;background:#fff;border:9px solid #dce4e8;border-radius:18px 18px 55px 55px;z-index:2}
+.base{position:absolute;left:55px;top:125px;width:88px;height:40px;background:#eef2f3;border-radius:0 0 20px 20px}
+.water{position:absolute;left:30px;top:99px;width:125px;height:27px;background:#a9dded;border-radius:50%;z-index:3}
+.poop{position:absolute;z-index:4;left:85px;top:74px;font-size:45px;opacity:0;transform:translateY(-15px) scale(.5);transition:.35s}
+.poop.show{opacity:1;transform:translateY(0) scale(1)}
+.character{position:absolute;bottom:14px;left:18px;font-size:43px;transition:.2s}
+.status{font-weight:800;margin:13px 0 7px}.bar{height:16px;background:#e7e2d6;border-radius:20px;overflow:hidden}.fill{height:100%;width:0;background:linear-gradient(90deg,#9bcf83,#e5b74d);transition:width .3s}
+button,select{font:inherit;border:0;border-radius:13px;padding:12px 15px;font-weight:800;cursor:pointer}
+button{background:#7fc8a9;color:#163b31;box-shadow:0 4px 0 #559b7d;transition:.12s}button:active{transform:translateY(3px);box-shadow:0 1px 0 #559b7d}button:disabled{opacity:.45;cursor:not-allowed}
+.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:13px}.actions button{flex:1;min-width:120px}
+select{background:white;border:2px solid #e8dfc9;width:100%;margin:6px 0 12px}
+.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.stat{background:white;padding:12px;border-radius:14px}.stat b{display:block;font-size:22px}
+.log{height:150px;overflow:auto;background:#fff;border-radius:13px;padding:12px;font-size:14px;line-height:1.6;margin-top:12px}
+.log p{margin:0 0 5px}.small{font-size:12px;opacity:.65;margin-top:10px}
+@media(max-width:700px){.layout{grid-template-columns:1fr;padding:14px}.scene{min-height:330px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>💩 똥싸기 시뮬레이터 3000</h1><div class="sub">평화로운 화장실에서 펼쳐지는 위대한 생리 현상</div></div><div class="pill" id="rank">초보 응가러</div></header>
+<div class="layout">
+<section class="panel">
+ <div class="scene">
+  <div class="window"></div><div class="sun">☀️</div>
+  <div class="toilet"><div class="tank"></div><div class="bowl"></div><div class="base"></div><div class="water"></div><div class="poop" id="poop">💩</div></div>
+  <div class="character" id="face">😐</div>
+ </div>
+ <div class="status">장 압력 <span id="pressureText">0%</span></div><div class="bar"><div class="fill" id="pressure"></div></div>
+ <div class="status">쾌변 게이지 <span id="reliefText">0%</span></div><div class="bar"><div class="fill" id="relief"></div></div>
+ <div class="actions">
+  <button id="push">💪 힘주기</button><button id="breathe">🧘 심호흡</button><button id="flush">🚽 물 내리기</button>
+ </div>
+ <div class="small">※ 무리하게 힘주지 말고, 게임 속 캐릭터만 조작하세요.</div>
+</section>
+<aside class="panel">
+ <h2 style="margin:2px 0 12px">🧪 오늘의 컨디션</h2>
+ <label for="meal"><b>오늘 먹은 음식</b></label>
+ <select id="meal"><option value="1">🥗 채소 듬뿍 샐러드</option><option value="1.25">🍚 든든한 집밥</option><option value="1.5">🌶️ 매운 떡볶이</option><option value=".7">🧀 치즈 폭탄 피자</option><option value="1.1">🍌 바나나 간식</option></select>
+ <label for="mood"><b>화장실 분위기</b></label>
+ <select id="mood"><option value="1">🎵 잔잔한 음악</option><option value="1.2">📚 독서 모드</option><option value=".8">⏱️ 시간에 쫓김</option></select>
+ <div class="statgrid">
+  <div class="stat">방문 횟수<b id="visits">0회</b></div>
+  <div class="stat">성공 점수<b id="score">0점</b></div>
+  <div class="stat">현재 단계<b id="stage">대기 중</b></div>
+  <div class="stat">물 사용량<b id="water">0L</b></div>
+ </div>
+ <h3 style="margin:17px 0 7px">📜 화장실 일지</h3>
+ <div class="log" id="log"><p>👋 입장 완료! 힘주기 버튼을 눌러 시작해 보세요.</p></div>
+ <div class="actions"><button id="reset" style="background:#f2d18a;box-shadow:0 4px 0 #c49e51">🔄 새 라운드</button><button id="sound" style="background:#d9d6f5;box-shadow:0 4px 0 #aaa3d5">🔔 효과음 켜기</button></div>
+</aside>
+</div>
+</main>
+<script>
+let pressure=0,relief=0,visits=0,score=0,water=0,done=false,sound=false;
+const $=id=>document.getElementById(id);
+function log(t){const p=document.createElement('p');p.textContent=t;$('log').prepend(p)}
+function render(){
+ $('pressure').style.width=pressure+'%';$('relief').style.width=relief+'%';
+ $('pressureText').textContent=Math.round(pressure)+'%';$('reliefText').textContent=Math.round(relief)+'%';
+ $('visits').textContent=visits+'회';$('score').textContent=score+'점';$('water').textContent=water.toFixed(1)+'L';
+ $('stage').textContent=done?'완료!':pressure<25?'평온':pressure<60?'신호 감지':'긴급 출동';
+ $('rank').textContent=score>250?'전설의 쾌변왕':score>100?'화장실 고수':'초보 응가러';
+ $('face').textContent=done?'😌':pressure>70?'😣':pressure>25?'😬':'😐';
+ $('push').disabled=done||pressure>=100;$('breathe').disabled=done;
+}
+function push(){if(done)return;let mult=Number($('meal').value)*Number($('mood').value);pressure=Math.min(100,pressure+14*mult);relief=Math.min(100,relief+9*mult);$('poop').classList.add('show');log('💪 힘주기! 장 압력이 '+Math.round(pressure)+'%가 됐어요.');if(pressure>=100||relief>=100)finish();render()}
+function breathe(){if(done)return;pressure=Math.max(0,pressure-8);log('🧘 천천히 심호흡! 긴장이 조금 풀렸어요.');render()}
+function finish(){done=true;visits++;let gained=Math.round(relief*1.7+pressure*.5);score+=gained;$('stage').textContent='완료!';$('face').textContent='😌';log('🎉 임무 완료! 쾌변 점수 +'+gained+'점. 아주 훌륭합니다!');$('push').disabled=true}
+function flush(){if(!done){log('🚫 아직 임무가 끝나지 않았어요. 먼저 라운드를 완료하세요.');return}water+=6;$('poop').classList.remove('show');log('🌊 시원하게 물을 내렸습니다. 물 사용량 +6L');render()}
+function reset(){pressure=0;relief=0;done=false;$('poop').classList.remove('show');$('log').innerHTML='<p>🧻 새 라운드 시작! 여유를 가지고 진행하세요.</p>';render()}
+$('push').onclick=push;$('breathe').onclick=breathe;$('flush').onclick=flush;$('reset').onclick=reset;
+$('sound').onclick=()=>{sound=!sound;$('sound').textContent=sound?'🔕 효과음 끄기':'🔔 효과음 켜기';log(sound?'🔔 효과음 모드가 켜졌어요.':'🔕 효과음 모드가 꺼졌어요.')};
+render();
+</script>
+</body>
+</html>
