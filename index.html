@@ -1,0 +1,567 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LUXLINK | Biodiversity Simulator</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow: hidden; background: #07111b; color: white; font-family: Arial, sans-serif; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 20px;
+  }
+  .panel {
+    background: rgba(5, 15, 20, .78);
+    border: 1px solid rgba(160,220,190,.28);
+    border-radius: 12px; padding: 14px 17px;
+    backdrop-filter: blur(8px);
+  }
+  #top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  #logo { font-size: 22px; font-weight: 900; letter-spacing: 4px; color: #a8f0c2; }
+  #subtitle { color: #b8c9c2; font-size: 11px; margin-top: 5px; letter-spacing: 2px; }
+  #stats { min-width: 225px; font-size: 13px; line-height: 1.9; }
+  .green { color: #9df2b6; }
+  #bottom { display: flex; justify-content: space-between; align-items: end; gap: 12px; }
+  #controls { font-size: 12px; line-height: 1.8; color: #d4e4dc; }
+  #experiment { width: 280px; pointer-events: auto; }
+  #experiment label { display: block; font-size: 12px; margin: 8px 0 4px; color: #cce6d5; }
+  input[type=range] { width: 100%; accent-color: #8ee5a9; }
+  button {
+    border: 1px solid #8dd9a4; color: #dfffea; background: #153b2c;
+    border-radius: 7px; padding: 8px 11px; cursor: pointer; margin: 4px 3px 0 0;
+  }
+  button:hover { background: #246044; }
+  #centerMessage {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    text-align: center; pointer-events: none; text-shadow: 0 2px 12px black;
+  }
+  #centerMessage h1 { font-size: clamp(26px,5vw,54px); letter-spacing: 5px; margin: 0; }
+  #centerMessage p { color: #d2e8d9; font-size: 14px; }
+  #crosshair {
+    position: fixed; left: 50%; top: 50%; width: 5px; height: 5px;
+    border-radius: 50%; background: white; opacity: .65; pointer-events: none;
+  }
+  #notice { color: #b8d5c2; font-size: 11px; }
+  .bar { height: 6px; background: #263c32; border-radius: 8px; overflow: hidden; margin: 3px 0 7px; }
+  .fill { height: 100%; width: 50%; background: #8de5a7; transition: width .3s; }
+  @media(max-width:700px) {
+    #top { flex-direction: column; }
+    #bottom { flex-direction: column; align-items: stretch; }
+    #experiment { width: 100%; }
+    #stats { min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="top">
+    <div class="panel">
+      <div id="logo">LUXLINK</div>
+      <div id="subtitle">BIODIVERSITY NIGHT-LIGHT SIMULATOR</div>
+      <div style="font-size:12px;color:#d2e8d9;margin-top:10px">
+        생태계의 밤을 탐험하고 인공 빛의 영향을 관찰하세요.
+      </div>
+    </div>
+    <div class="panel" id="stats">
+      <div>현재 조도: <b class="green" id="lux">0 lx</b></div>
+      <div>사슴 활동: <b id="deerState">정상</b></div>
+      <div>개구리 활동: <b id="frogState">정상</b></div>
+      <div>반딧불이 활동: <b id="fireflyState">정상</b></div>
+      <div style="margin-top:5px">생태계 활동 지수</div>
+      <div class="bar"><div class="fill" id="ecoBar"></div></div>
+      <div id="ecoScore" class="green">100%</div>
+    </div>
+  </div>
+
+  <div id="bottom">
+    <div class="panel" id="controls">
+      <b class="green">탐험 조작</b><br>
+      WASD : 이동　|　마우스 : 시점 회전<br>
+      SPACE : 점프　|　SHIFT : 달리기<br>
+      E : 가로등 가까이에서 켜기/끄기<br>
+      클릭 : 게임 시작 및 마우스 잠금
+    </div>
+    <div class="panel" id="experiment">
+      <b class="green">LUXLINK 실험 제어실</b>
+      <label>인공 조명 밝기: <span id="brightnessText">70%</span></label>
+      <input id="brightness" type="range" min="0" max="100" value="70">
+      <label>가로등 개수: <span id="lampText">전체</span></label>
+      <input id="lampCount" type="range" min="0" max="8" value="8">
+      <div>
+        <button id="toggleLamps">가로등 켜기/끄기</button>
+        <button id="darkMode">자연의 밤</button>
+        <button id="reset">실험 초기화</button>
+      </div>
+      <div id="notice">실험값은 시뮬레이션용 추정치입니다.</div>
+    </div>
+  </div>
+</div>
+
+<div id="centerMessage">
+  <h1>LUXLINK</h1>
+  <p>숲의 밤을 지키는 탐험을 시작하세요</p>
+  <p>화면을 클릭하면 시작합니다</p>
+</div>
+<div id="crosshair"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from "three";
+
+/* -------------------- 기본 장면 -------------------- */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x071321);
+scene.fog = new THREE.FogExp2(0x10251f, 0.009);
+
+const camera = new THREE.PerspectiveCamera(72, innerWidth/innerHeight, 0.1, 900);
+camera.position.set(0, 2.1, 18);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+document.body.appendChild(renderer.domElement);
+
+const hemi = new THREE.HemisphereLight(0x7894b0, 0x17251a, 0.55);
+scene.add(hemi);
+
+const moon = new THREE.DirectionalLight(0x9dbbdf, 1.1);
+moon.position.set(-35, 55, -25);
+moon.castShadow = true;
+moon.shadow.mapSize.set(2048,2048);
+moon.shadow.camera.left = -90;
+moon.shadow.camera.right = 90;
+moon.shadow.camera.top = 90;
+moon.shadow.camera.bottom = -90;
+scene.add(moon);
+
+/* -------------------- 지형 -------------------- */
+const WORLD = 240;
+function terrainHeight(x,z) {
+  return Math.sin(x*.035)*1.5 + Math.cos(z*.04)*1.3
+       + Math.sin((x+z)*.025)*1.2;
+}
+const terrainGeo = new THREE.PlaneGeometry(WORLD, WORLD, 150, 150);
+terrainGeo.rotateX(-Math.PI/2);
+const pos = terrainGeo.attributes.position;
+for(let i=0;i<pos.count;i++) {
+  const x=pos.getX(i), z=pos.getZ(i);
+  pos.setY(i,terrainHeight(x,z));
+}
+terrainGeo.computeVertexNormals();
+const ground = new THREE.Mesh(terrainGeo,
+  new THREE.MeshStandardMaterial({color:0x294b32, roughness:1}));
+ground.receiveShadow=true;
+scene.add(ground);
+
+/* -------------------- 물과 바위 -------------------- */
+const water = new THREE.Mesh(
+  new THREE.CircleGeometry(13,64),
+  new THREE.MeshStandardMaterial({
+    color:0x163c48, roughness:.2, metalness:.25,
+    transparent:true, opacity:.88
+  })
+);
+water.rotation.x=-Math.PI/2;
+water.position.set(-25, terrainHeight(-25,-22)+.12,-22);
+scene.add(water);
+
+function addRock(x,z,s) {
+  const rock=new THREE.Mesh(
+    new THREE.DodecahedronGeometry(s,1),
+    new THREE.MeshStandardMaterial({color:0x536054,roughness:1})
+  );
+  rock.position.set(x,terrainHeight(x,z)+s*.35,z);
+  rock.scale.set(1,.65,1.25);
+  rock.rotation.set(Math.random(),Math.random(),Math.random());
+  rock.castShadow=true; rock.receiveShadow=true; scene.add(rock);
+}
+for(let i=0;i<100;i++) {
+  const x=(Math.random()-.5)*WORLD*.9;
+  const z=(Math.random()-.5)*WORLD*.9;
+  if(Math.hypot(x+25,z+22)>18) addRock(x,z,Math.random()*1.2+.4);
+}
+
+/* -------------------- 나무 -------------------- */
+const trunkMat=new THREE.MeshStandardMaterial({color:0x493323,roughness:1});
+const leafMats=[
+  new THREE.MeshStandardMaterial({color:0x244c32,roughness:1}),
+  new THREE.MeshStandardMaterial({color:0x315d38,roughness:1}),
+  new THREE.MeshStandardMaterial({color:0x1d402c,roughness:1})
+];
+const trunkGeo=new THREE.CylinderGeometry(.25,.48,5,7);
+const crownGeo=new THREE.IcosahedronGeometry(2.8,1);
+
+function makeTree(x,z,scale=1) {
+  const y=terrainHeight(x,z);
+  const tree=new THREE.Group();
+  const trunk=new THREE.Mesh(trunkGeo,trunkMat);
+  trunk.position.y=2.5; trunk.castShadow=true; tree.add(trunk);
+  for(let j=0;j<3;j++) {
+    const crown=new THREE.Mesh(crownGeo,leafMats[Math.floor(Math.random()*3)]);
+    crown.position.set((Math.random()-.5)*1.2,4.3+j*1.1,(Math.random()-.5)*1.2);
+    crown.scale.set(.9+Math.random()*.35,1+Math.random()*.5,.9+Math.random()*.35);
+    crown.castShadow=true; tree.add(crown);
+  }
+  tree.position.set(x,y,z);
+  tree.scale.setScalar(scale);
+  scene.add(tree);
+}
+for(let i=0;i<480;i++) {
+  const x=(Math.random()-.5)*WORLD*.88;
+  const z=(Math.random()-.5)*WORLD*.88;
+  if(Math.hypot(x,z)<13) continue;
+  if(Math.hypot(x+25,z+22)<18) continue;
+  makeTree(x,z,.7+Math.random()*.8);
+}
+
+/* -------------------- 풀 -------------------- */
+const grassGeo=new THREE.ConeGeometry(.13,1.1,4);
+const grassMat=new THREE.MeshStandardMaterial({color:0x527b3e,roughness:1});
+const grassMesh=new THREE.InstancedMesh(grassGeo,grassMat,6500);
+const dummy=new THREE.Object3D();
+for(let i=0;i<6500;i++) {
+  const x=(Math.random()-.5)*WORLD*.9;
+  const z=(Math.random()-.5)*WORLD*.9;
+  dummy.position.set(x,terrainHeight(x,z)+.45,z);
+  dummy.rotation.set(0,Math.random()*Math.PI,0);
+  const s=.4+Math.random()*.9;
+  dummy.scale.set(s,s,s);
+  dummy.updateMatrix();
+  grassMesh.setMatrixAt(i,dummy.matrix);
+}
+scene.add(grassMesh);
+
+/* -------------------- 가로등 -------------------- */
+const lamps=[];
+const lampPositions=[
+  [-42,-8],[-30,5],[-16,15],[0,0],[16,15],[30,5],[42,-8],[0,34]
+];
+const poleMat=new THREE.MeshStandardMaterial({color:0x252d30,metalness:.65,roughness:.4});
+const bulbMat=new THREE.MeshStandardMaterial({
+  color:0xffe5ad,emissive:0xffc76b,emissiveIntensity:2
+});
+for(let i=0;i<lampPositions.length;i++) {
+  const [x,z]=lampPositions[i];
+  const y=terrainHeight(x,z);
+  const g=new THREE.Group();
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(.13,.2,7,8),poleMat);
+  pole.position.y=3.5; pole.castShadow=true; g.add(pole);
+  const arm=new THREE.Mesh(new THREE.BoxGeometry(2.5,.12,.14),poleMat);
+  arm.position.set(1.1,6.8,0); g.add(arm);
+  const bulb=new THREE.Mesh(new THREE.SphereGeometry(.32,12,12),bulbMat);
+  bulb.position.set(2.25,6.6,0); g.add(bulb);
+  const light=new THREE.PointLight(0xffd69a,0,23,1.7);
+  light.position.set(2.25,6.3,0); light.castShadow=false; g.add(light);
+  g.position.set(x,y,z);
+  scene.add(g);
+  lamps.push({group:g,light,bulb,on:true,x,z});
+}
+
+/* -------------------- 동물 모델 -------------------- */
+const brown=new THREE.MeshStandardMaterial({color:0x8a5938,roughness:.9});
+const darkBrown=new THREE.MeshStandardMaterial({color:0x493324,roughness:1});
+const cream=new THREE.MeshStandardMaterial({color:0xd8c5a3,roughness:1});
+const black=new THREE.MeshStandardMaterial({color:0x171b18,roughness:.8});
+
+function sphere(parent,mat,x,y,z,sx,sy,sz) {
+  const m=new THREE.Mesh(new THREE.SphereGeometry(1,14,12),mat);
+  m.position.set(x,y,z); m.scale.set(sx,sy,sz);
+  m.castShadow=true; parent.add(m); return m;
+}
+
+function makeDeer(x,z) {
+  const g=new THREE.Group();
+  sphere(g,brown,0,1.35,0,.65,.85,1.05);
+  sphere(g,cream,0,1.12,.72,.48,.43,.35);
+  const neck=sphere(g,brown,0,2.05,.55,.32,.8,.34);
+  neck.rotation.x=-.3;
+  sphere(g,brown,0,2.65,.9,.43,.42,.48);
+  sphere(g,black,0,2.55,1.3,.23,.13,.16);
+  sphere(g,black,-.27,2.75,1.27,.07,.07,.07);
+  sphere(g,black,.27,2.75,1.27,.07,.07,.07);
+  for(const side of [-1,1]) {
+    const ear=sphere(g,darkBrown,side*.4,2.85,.83,.12,.34,.09);
+    ear.rotation.z=side*.4;
+    const antler=sphere(g,cream,side*.23,3.12,.84,.045,.55,.045);
+    antler.rotation.z=side*.2;
+  }
+  const legs=[];
+  for(const sx of [-.4,.4]) for(const sz of [-.65,.65]) {
+    const leg=new THREE.Mesh(new THREE.CylinderGeometry(.09,.065,.9,8),darkBrown);
+    leg.position.set(sx,.55,sz); leg.castShadow=true; g.add(leg); legs.push(leg);
+  }
+  g.position.set(x,terrainHeight(x,z),z);
+  scene.add(g);
+  return {group:g,legs,origin:new THREE.Vector3(x,0,z),phase:Math.random()*10};
+}
+
+const deer=[makeDeer(-12,-30),makeDeer(25,-45),makeDeer(48,25)];
+
+function makeFrog(x,z) {
+  const g=new THREE.Group();
+  const green=new THREE.MeshStandardMaterial({color:0x66a64c,roughness:.8});
+  sphere(g,green,0,.35,0,.55,.35,.6);
+  sphere(g,green,0,.55,.38,.42,.3,.38);
+  sphere(g,black,-.2,.77,.58,.09,.09,.09);
+  sphere(g,black,.2,.77,.58,.09,.09,.09);
+  for(const sx of [-.5,.5]) {
+    sphere(g,green,sx,.18,.3,.25,.12,.22);
+    sphere(g,green,sx,.18,-.3,.25,.12,.22);
+  }
+  g.position.set(x,terrainHeight(x,z),z);
+  scene.add(g);
+  return g;
+}
+const frogs=[makeFrog(-24,-17),makeFrog(-30,-24),makeFrog(-19,-29)];
+
+/* -------------------- 반딧불이 -------------------- */
+const fireflyCount=260;
+const fireflyPositions=new Float32Array(fireflyCount*3);
+const fireflyData=[];
+for(let i=0;i<fireflyCount;i++) {
+  fireflyData.push({
+    x:(Math.random()-.5)*65,
+    y:1+Math.random()*7,
+    z:(Math.random()-.5)*65,
+    phase:Math.random()*10
+  });
+}
+const fireflyGeo=new THREE.BufferGeometry();
+fireflyGeo.setAttribute("position",new THREE.BufferAttribute(fireflyPositions,3));
+const fireflyMat=new THREE.PointsMaterial({
+  color:0xaaff8c,size:.22,transparent:true,opacity:.95,
+  blending:THREE.AdditiveBlending,depthWrite:false
+});
+const fireflies=new THREE.Points(fireflyGeo,fireflyMat);
+scene.add(fireflies);
+
+/* -------------------- 별 -------------------- */
+const starPositions=[];
+for(let i=0;i<1100;i++) {
+  starPositions.push((Math.random()-.5)*500,40+Math.random()*130,(Math.random()-.5)*500);
+}
+const starGeo=new THREE.BufferGeometry();
+starGeo.setAttribute("position",new THREE.Float32BufferAttribute(starPositions,3));
+const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({
+  color:0xd9eaff,size:.65,transparent:true,opacity:.8
+}));
+scene.add(stars);
+
+/* -------------------- 플레이어와 조작 -------------------- */
+const keys={};
+let yaw=0, pitch=0, locked=false, velocityY=0;
+let onGround=true;
+const playerHeight=2;
+const clock=new THREE.Clock();
+
+document.addEventListener("keydown",e=>{
+  keys[e.code]=true;
+  if(["Space","ArrowUp","ArrowDown"].includes(e.code)) e.preventDefault();
+  if(e.code==="KeyE") toggleNearestLamp();
+});
+document.addEventListener("keyup",e=>keys[e.code]=false);
+
+renderer.domElement.addEventListener("click",()=>{
+  if(!locked) renderer.domElement.requestPointerLock();
+});
+document.addEventListener("pointerlockchange",()=>{
+  locked=document.pointerLockElement===renderer.domElement;
+  document.getElementById("centerMessage").style.display=locked?"none":"block";
+});
+document.addEventListener("mousemove",e=>{
+  if(!locked) return;
+  yaw-=e.movementX*.0022;
+  pitch-=e.movementY*.0022;
+  pitch=Math.max(-1.35,Math.min(1.35,pitch));
+});
+
+function toggleNearestLamp() {
+  let nearest=null, d=Infinity;
+  for(const l of lamps) {
+    const dist=Math.hypot(camera.position.x-l.x,camera.position.z-l.z);
+    if(dist<d){d=dist;nearest=l;}
+  }
+  if(nearest && d<12) {
+    nearest.on=!nearest.on;
+    updateLampPower();
+  }
+}
+
+function movePlayer(dt) {
+  const speed=keys.ShiftLeft?18:9;
+  const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
+  const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+  const move=new THREE.Vector3();
+  if(keys.KeyW) move.add(forward);
+  if(keys.KeyS) move.sub(forward);
+  if(keys.KeyD) move.add(right);
+  if(keys.KeyA) move.sub(right);
+  if(move.lengthSq()>0) {
+    move.normalize().multiplyScalar(speed*dt);
+    camera.position.add(move);
+  }
+  if(keys.Space && onGround) {velocityY=8;onGround=false;}
+  velocityY-=20*dt;
+  camera.position.y+=velocityY*dt;
+  const floor=terrainHeight(camera.position.x,camera.position.z)+playerHeight;
+  if(camera.position.y<floor) {
+    camera.position.y=floor; velocityY=0; onGround=true;
+  }
+  camera.position.x=THREE.MathUtils.clamp(camera.position.x,-WORLD/2+5,WORLD/2-5);
+  camera.position.z=THREE.MathUtils.clamp(camera.position.z,-WORLD/2+5,WORLD/2-5);
+  camera.rotation.order="YXZ";
+  camera.rotation.y=yaw;
+  camera.rotation.x=pitch;
+}
+
+/* -------------------- 실험 시스템 -------------------- */
+let brightness=.7;
+let lampLimit=8;
+let lampsEnabled=true;
+const brightnessSlider=document.getElementById("brightness");
+const countSlider=document.getElementById("lampCount");
+
+function updateLampPower() {
+  lamps.forEach((l,i)=>{
+    const active=lampsEnabled && l.on && i<lampLimit;
+    l.light.intensity=active?brightness*95:0;
+    l.bulb.material=active?bulbMat:
+      new THREE.MeshStandardMaterial({color:0x343a38,roughness:.8});
+  });
+}
+
+brightnessSlider.addEventListener("input",()=>{
+  brightness=Number(brightnessSlider.value)/100;
+  document.getElementById("brightnessText").textContent=brightnessSlider.value+"%";
+  updateLampPower();
+});
+countSlider.addEventListener("input",()=>{
+  lampLimit=Number(countSlider.value);
+  document.getElementById("lampText").textContent=lampLimit+"개";
+  updateLampPower();
+});
+document.getElementById("toggleLamps").onclick=()=>{
+  lampsEnabled=!lampsEnabled; updateLampPower();
+};
+document.getElementById("darkMode").onclick=()=>{
+  brightness=0; brightnessSlider.value=0;
+  document.getElementById("brightnessText").textContent="0%";
+  lampsEnabled=false; updateLampPower();
+};
+document.getElementById("reset").onclick=()=>{
+  brightness=.7; brightnessSlider.value=70;
+  lampLimit=8; countSlider.value=8; lampsEnabled=true;
+  lamps.forEach(l=>l.on=true);
+  document.getElementById("brightnessText").textContent="70%";
+  document.getElementById("lampText").textContent="전체";
+  updateLampPower();
+};
+updateLampPower();
+
+/* -------------------- 생태계 계산 -------------------- */
+function calculateLight() {
+  let total=0, count=0;
+  for(const l of lamps) {
+    if(!l.on || !lampsEnabled) continue;
+    if(lamps.indexOf(l)>=lampLimit) continue;
+    const d=Math.hypot(camera.position.x-l.x,camera.position.z-l.z);
+    total+=brightness*180/(1+d*d*.035);
+    count++;
+  }
+  return Math.round(0.08+total);
+}
+function updateEco() {
+  const lux=calculateLight();
+  const stress=Math.min(100,lux/2.2);
+  const score=Math.max(5,Math.round(100-stress));
+  document.getElementById("lux").textContent=lux+" lx";
+  document.getElementById("ecoBar").style.width=score+"%";
+  document.getElementById("ecoScore").textContent=score+"%";
+  document.getElementById("deerState").textContent=
+    lux>35?"야간 활동 감소":lux>12?"경계 행동":"자연 활동";
+  document.getElementById("frogState").textContent=
+    lux>25?"서식지 회피":lux>10?"활동 변화":"자연 활동";
+  document.getElementById("fireflyState").textContent=
+    lux>18?"발광 신호 방해":lux>8?"짝짓기 신호 감소":"발광 활동";
+  return lux;
+}
+
+/* -------------------- 애니메이션 -------------------- */
+function animate() {
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(),.04);
+  const t=clock.elapsedTime;
+
+  if(locked) movePlayer(dt);
+  else {
+    camera.rotation.order="YXZ";
+    camera.rotation.y=yaw;
+    camera.rotation.x=pitch;
+  }
+
+  const lux=updateEco();
+  const lightStress=Math.min(1,lux/60);
+
+  // 동물 행동: 조명 스트레스가 커질수록 이동이 줄고 경계 상태가 증가
+  deer.forEach((d,i)=>{
+    const activity=1-lightStress*.78;
+    const phase=t*.65*activity+d.phase;
+    d.group.position.x=d.origin.x+Math.sin(phase)*2.5*activity;
+    d.group.position.z=d.origin.z+Math.cos(phase*.7)*2.0*activity;
+    d.group.position.y=terrainHeight(d.group.position.x,d.group.position.z);
+    d.group.rotation.y=Math.sin(phase*.7)*.35;
+    d.legs.forEach((leg,j)=>{
+      leg.rotation.x=Math.sin(phase*2+j*Math.PI/2)*.35*activity;
+    });
+  });
+
+  frogs.forEach((frog,i)=>{
+    const activity=1-lightStress*.9;
+    frog.position.y=terrainHeight(frog.position.x,frog.position.z)
+      +Math.max(0,Math.sin(t*2+i)*.13*activity);
+  });
+
+  // 반딧불이는 밝은 인공 조명이 강할수록 발광 개체가 줄어든다.
+  for(let i=0;i<fireflyCount;i++) {
+    const f=fireflyData[i];
+    const active=i>fireflyCount*lightStress*.85;
+    fireflyPositions[i*3]=f.x+Math.sin(t*.8+f.phase)*.8;
+    fireflyPositions[i*3+1]=f.y+Math.sin(t*1.4+f.phase)*.45;
+    fireflyPositions[i*3+2]=f.z+Math.cos(t*.7+f.phase)*.8;
+    if(!active) {
+      fireflyPositions[i*3+1]=-100;
+    }
+  }
+  fireflyGeo.attributes.position.needsUpdate=true;
+  fireflyMat.opacity=Math.max(.08,1-lightStress*.85);
+
+  // 밤하늘과 숲의 색상
+  hemi.intensity=.55-lightStress*.12;
+  renderer.render(scene,camera);
+}
+animate();
+
+/* -------------------- 창 크기 -------------------- */
+addEventListener("resize",()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
